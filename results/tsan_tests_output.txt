@@ -1,0 +1,115 @@
+make BUILD=build-tsan BIN=bin-tsan CXXFLAGS="-std=c++17 -O1 -g -fsanitize=thread" LDFLAGS="-fsanitize=thread"
+make[1]: Entering directory '/mnt/c/Users/tharu/Desktop/OS project/distributed-lock-manager'
+mkdir -p build-tsan
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/main_server.o src/main_server.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/server.o src/server.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/lock_manager.o src/lock_manager.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/wait_for_graph.o src/wait_for_graph.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/journal.o src/journal.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/logger.o src/logger.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/net.o src/net.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/protocol.o src/protocol.cpp
+mkdir -p bin-tsan
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -o bin-tsan/lock_server build-tsan/main_server.o build-tsan/server.o build-tsan/lock_manager.o build-tsan/wait_for_graph.o build-tsan/journal.o build-tsan/logger.o build-tsan/net.o build-tsan/protocol.o -fsanitize=thread -pthread
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/main_client.o src/main_client.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/client.o src/client.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -o bin-tsan/lock_client build-tsan/main_client.o build-tsan/client.o build-tsan/logger.o build-tsan/net.o build-tsan/protocol.o -fsanitize=thread -pthread
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/bench_client.o src/bench_client.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -o bin-tsan/lock_bench build-tsan/bench_client.o build-tsan/logger.o build-tsan/net.o build-tsan/protocol.o -fsanitize=thread -pthread
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -c -o build-tsan/unit_tests.o tests/unit_tests.cpp
+g++ -std=c++17 -O1 -g -fsanitize=thread -Iinclude -pthread -MMD -MP -o bin-tsan/unit_tests build-tsan/unit_tests.o build-tsan/lock_manager.o build-tsan/wait_for_graph.o build-tsan/journal.o build-tsan/logger.o build-tsan/net.o build-tsan/protocol.o -fsanitize=thread -pthread
+make[1]: Leaving directory '/mnt/c/Users/tharu/Desktop/OS project/distributed-lock-manager'
+setarch $(uname -m) -R ./bin-tsan/unit_tests
+[PASS] graph: acyclic graphs have no cycle
+[PASS] graph: 2-node cycle
+[PASS] graph: 3-node cycle reached from a non-cycle node
+[PASS] graph: self loop + separate components
+[PASS] graph: 2000-node chain, then closed into a cycle
+[PASS] lock manager: grant, queue, FIFO hand-off
+[PASS] lock manager: ownership, re-entrancy, TRYLOCK, CANCEL
+[PASS] lock manager: 2-way deadlock detected and recovered
+[PASS] lock manager: 3-way deadlock detected and recovered
+[PASS] lock manager: detection disabled leaves the cycle
+[PASS] lock manager: disconnect cleanup of holder and waiter
+    random workload: 274 deadlocks detected and resolved
+[PASS] lock manager: 20000 random operations keep invariants
+[PASS] lock manager: 8 threads, mutual exclusion holds
+[PASS] protocol: parser validation
+[PASS] journal: CRC-32 line encoding detects torn and corrupt lines
+[PASS] journal: replay after a crash, torn tail ignored, directory lock
+[PASS] journal: periodic compaction keeps the file small (with fdatasync)
+[PASS] recovery: restore, reserved locks, RESUME, grace-period expiry
+[PASS] recovery: RESUME without --state-dir is rejected
+[PASS] prediction: opposite lock orders warned before any deadlock
+[PASS] prediction: 3-lock order cycle X->Y->Z->X is predicted
+[PASS] prediction: prevent mode refuses the cycle-closing request
+[PASS] prediction: off mode and TRYLOCK learn nothing
+
+unit tests: 23/23 passed, 182 checks, 0 failed checks
+setarch $(uname -m) -R python3 tests/run_tests.py --bin-dir bin-tsan --timeout-scale 4 --report results/e2e_tsan_run.md
+Running 30 end-to-end tests against /mnt/c/Users/tharu/Desktop/OS project/distributed-lock-manager/bin-tsan
+
+[  A] Server startup; several clients connect and get unique session ids
+      -> PASS (0.14s)
+[  B] Exclusive locking: B cannot own X until A releases it
+      -> PASS (0.43s)
+[  C] Independent resources: A holds X, B gets Y without blocking
+      -> PASS (0.12s)
+[  D] Ownership validation and non-re-entrant locks
+      -> PASS (0.11s)
+[  E] Wait queue: several waiters are served in FIFO order; CANCEL removes a waiter
+      -> PASS (0.53s)
+[  F] Deadlock detection: A holds X, B holds Y, A waits Y, B requests X => cycle A->B->A
+      -> PASS (0.35s)
+[  G] Deadlock recovery: cycle broken, state consistent, both clients make progress
+      -> PASS (0.13s)
+[ G2] Three-client deadlock A->B->C->A is detected and broken
+      -> PASS (0.14s)
+[ G3] Control experiment: with detection OFF the same deadlock persists (proves the detector does the work)
+      -> PASS (0.75s)
+[  H] Holder crash: lock_client process holding X is killed (SIGKILL); waiter B gets X
+      -> PASS (0.19s)
+[  I] Waiter disconnect: pending requests of disconnected clients disappear from the queue
+      -> PASS (0.15s)
+[ I2] Disconnect in the middle of a request (LOCK sent, socket reset at once), 50 times
+      -> PASS (0.15s)
+[  J] Concurrency: 8 clients x 150 lock/unlock cycles on 4 shared locks; mutual exclusion verified
+      -> PASS (0.77s)
+[ J2] 10 clients send LOCK X at the same instant: exactly one GRANTED, the rest queued and served FIFO
+      -> PASS (0.13s)
+[  K] Malformed, oversized, fragmented and pipelined input is handled safely
+      -> PASS (0.09s)
+[ K2] A client that never reads its replies is disconnected; other clients are not slowed down
+      -> PASS (2.16s)
+[  L] Graceful shutdown notifies clients; restart on the same port works; state is not persisted
+      -> PASS (0.31s)
+[ L2] Server crash (SIGKILL): a running lock_client detects the lost connection and exits
+      -> PASS (0.16s)
+[  M] Stress: 3000 sequential cycles + 2 clients alternating 500 times on one lock
+      -> PASS (3.58s)
+[ M2] Randomised deadlock stress: 6 clients take 2 of 3 locks in random order; victims back off and retry
+      (240 rounds completed, 93 deadlocks detected and resolved)
+      -> PASS (0.54s)
+[  N] Real lock_client CLI: scripted session works and prints friendly results
+      -> PASS (0.13s)
+[  O] Dashboard: shows real owners, queues, wait-for edges and the last resolved deadlock
+      -> PASS (0.55s)
+[  P] Server crash recovery: after SIGKILL + restart on the same --state-dir, RESUME gives the locks back
+      -> PASS (0.57s)
+[ P2] Grace period: locks of a crashed-over session that never RESUMEs are released to waiters
+      -> PASS (1.87s)
+[ P3] Real lock_client --reconnect survives a server crash and keeps its locks; warns when they are lost
+      -> PASS (0.81s)
+[ P4] Journal robustness: torn/corrupt tail ignored, shared state dir refused, clean shutdown leaves nothing
+      -> PASS (0.60s)
+[ P5] RESUME is validated: no journal, after taking a lock, unknown or malformed token
+      -> PASS (0.27s)
+[  Q] Deadlock prediction: opposite lock orders used at different times are flagged before any deadlock
+      -> PASS (0.14s)
+[ Q2] Prevent mode: the classic A:X->Y / B:Y->X deadlock is refused before it forms
+      -> PASS (0.16s)
+[ Q3] Random stress in prevent mode: 6 clients, random lock orders, zero deadlocks, every round completes
+      -> PASS (0.43s)
+
+End-to-end tests: 30 passed, 0 failed, 30 total
+Report written to results/e2e_tsan_run.md

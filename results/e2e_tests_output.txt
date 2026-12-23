@@ -1,0 +1,66 @@
+Running 30 end-to-end tests against /mnt/c/Users/tharu/Desktop/OS project/distributed-lock-manager/bin
+
+[  A] Server startup; several clients connect and get unique session ids
+      -> PASS (0.08s)
+[  B] Exclusive locking: B cannot own X until A releases it
+      -> PASS (0.38s)
+[  C] Independent resources: A holds X, B gets Y without blocking
+      -> PASS (0.10s)
+[  D] Ownership validation and non-re-entrant locks
+      -> PASS (0.09s)
+[  E] Wait queue: several waiters are served in FIFO order; CANCEL removes a waiter
+      -> PASS (-0.06s)
+[  F] Deadlock detection: A holds X, B holds Y, A waits Y, B requests X => cycle A->B->A
+      -> PASS (0.30s)
+[  G] Deadlock recovery: cycle broken, state consistent, both clients make progress
+      -> PASS (0.06s)
+[ G2] Three-client deadlock A->B->C->A is detected and broken
+      -> PASS (0.06s)
+[ G3] Control experiment: with detection OFF the same deadlock persists (proves the detector does the work)
+      -> PASS (0.67s)
+[  H] Holder crash: lock_client process holding X is killed (SIGKILL); waiter B gets X
+      -> PASS (0.13s)
+[  I] Waiter disconnect: pending requests of disconnected clients disappear from the queue
+      -> PASS (0.18s)
+[ I2] Disconnect in the middle of a request (LOCK sent, socket reset at once), 50 times
+      -> PASS (0.08s)
+[  J] Concurrency: 8 clients x 150 lock/unlock cycles on 4 shared locks; mutual exclusion verified
+      -> PASS (0.60s)
+[ J2] 10 clients send LOCK X at the same instant: exactly one GRANTED, the rest queued and served FIFO
+      -> PASS (0.07s)
+[  K] Malformed, oversized, fragmented and pipelined input is handled safely
+      -> PASS (0.10s)
+[ K2] A client that never reads its replies is disconnected; other clients are not slowed down
+      -> PASS (0.31s)
+[  L] Graceful shutdown notifies clients; restart on the same port works; state is not persisted
+      -> PASS (0.19s)
+[ L2] Server crash (SIGKILL): a running lock_client detects the lost connection and exits
+      -> PASS (0.09s)
+[  M] Stress: 3000 sequential cycles + 2 clients alternating 500 times on one lock
+      -> PASS (1.85s)
+[ M2] Randomised deadlock stress: 6 clients take 2 of 3 locks in random order; victims back off and retry
+      (240 rounds completed, 65 deadlocks detected and resolved)
+      -> PASS (0.13s)
+[  N] Real lock_client CLI: scripted session works and prints friendly results
+      -> PASS (0.03s)
+[  O] Dashboard: shows real owners, queues, wait-for edges and the last resolved deadlock
+      -> PASS (0.27s)
+[  P] Server crash recovery: after SIGKILL + restart on the same --state-dir, RESUME gives the locks back
+      -> PASS (0.23s)
+[ P2] Grace period: locks of a crashed-over session that never RESUMEs are released to waiters
+      -> PASS (1.73s)
+[ P3] Real lock_client --reconnect survives a server crash and keeps its locks; warns when they are lost
+      -> PASS (0.74s)
+[ P4] Journal robustness: torn/corrupt tail ignored, shared state dir refused, clean shutdown leaves nothing
+      -> PASS (0.34s)
+[ P5] RESUME is validated: no journal, after taking a lock, unknown or malformed token
+      -> PASS (0.20s)
+[  Q] Deadlock prediction: opposite lock orders used at different times are flagged before any deadlock
+      -> PASS (0.07s)
+[ Q2] Prevent mode: the classic A:X->Y / B:Y->X deadlock is refused before it forms
+      -> PASS (0.06s)
+[ Q3] Random stress in prevent mode: 6 clients, random lock orders, zero deadlocks, every round completes
+      -> PASS (0.24s)
+
+End-to-end tests: 30 passed, 0 failed, 30 total
+Report written to results/e2e_last_run.md

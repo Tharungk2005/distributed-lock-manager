@@ -1,0 +1,10 @@
+date: 2026-10-14T16:20:59
+os: Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39
+kernel: 6.6.87.2-microsoft-standard-WSL2
+cpu: Intel(R) Core(TM) Ultra 7 258V
+logical cpus: 8
+memory: 15Gi
+compiler: g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+python: 3.12.3
+network: loopback (127.0.0.1); server and clients on the same machine
+server flags: --log-level error (no per-request logging)

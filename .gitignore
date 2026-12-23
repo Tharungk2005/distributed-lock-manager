@@ -1,0 +1,30 @@
+# build output
+build/
+build-tsan/
+bin/
+bin-tsan/
+*.o
+*.d
+
+# python
+__pycache__/
+*.pyc
+
+# runtime state / scratch
+state/
+*.journal
+results/server_test_logs/
+results/quick/
+
+# personal study notes and separate RailLock work (kept locally)
+docs/VIVA_PREPARATION.md
+docs/PROJECT_EXPLAINED_SIMPLY.pdf
+raillock/
+scripts/rail_demo.sh
+results/rail_*
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,18 @@
+mkdir -p build
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/main_server.o src/main_server.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/server.o src/server.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/lock_manager.o src/lock_manager.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/wait_for_graph.o src/wait_for_graph.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/journal.o src/journal.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/logger.o src/logger.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/net.o src/net.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/protocol.o src/protocol.cpp
+mkdir -p bin
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -o bin/lock_server build/main_server.o build/server.o build/lock_manager.o build/wait_for_graph.o build/journal.o build/logger.o build/net.o build/protocol.o -pthread
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/main_client.o src/main_client.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/client.o src/client.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -o bin/lock_client build/main_client.o build/client.o build/logger.o build/net.o build/protocol.o -pthread
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/bench_client.o src/bench_client.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -o bin/lock_bench build/bench_client.o build/logger.o build/net.o build/protocol.o -pthread
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -c -o build/unit_tests.o tests/unit_tests.cpp
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic -Iinclude -pthread -MMD -MP -o bin/unit_tests build/unit_tests.o build/lock_manager.o build/wait_for_graph.o build/journal.o build/logger.o build/net.o build/protocol.o -pthread

@@ -1,0 +1,611 @@
+
+[1;36m================ DEMO 1: basic lock coordination ================[0m
+
+[1;33m>>> Start the lock server (separate process) on port 5050[0m
+    [35m[SERVER][0m 2026-10-23 00:58:40.500 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: WARN | persistence: OFF
+
+[1;33m>>> Start two independent client processes, A and B[0m
+    [35m[SERVER][0m 2026-10-23 00:58:40.566 [INFO] Client 1 connected from 127.0.0.1:47330
+    [35m[SERVER][0m 2026-10-23 00:58:40.568 [INFO] Client 1 is named 'A'
+[32m[A] connected to 127.0.0.1:5050 as client id 1 (process id 3643, session bcc2e2974b88eacf)[0m
+[32m[A] <- OK NAME A[0m
+    [35m[SERVER][0m 2026-10-23 00:58:40.970 [INFO] Client 2 connected from 127.0.0.1:47336
+    [35m[SERVER][0m 2026-10-23 00:58:40.972 [INFO] Client 2 is named 'B'
+[34m[B] connected to 127.0.0.1:5050 as client id 2 (process id 3651, session 93d79380f6ccab6a)[0m
+[34m[B] <- OK NAME B[0m
+
+[1;33m>>> A requests lock X -> granted immediately[0m
+[32m[A] -> LOCK X[0m
+    [35m[SERVER][0m 2026-10-23 00:58:41.974 [INFO] Client 1(A) acquired lock X
+[32m[A] <- OK GRANTED X   (you now hold lock 'X')[0m
+
+[1;33m>>> B requests the same lock X -> it is busy, so B is QUEUED (B's process is not blocked)[0m
+[34m[B] -> LOCK X[0m
+    [35m[SERVER][0m 2026-10-23 00:58:43.201 [INFO] Client 2(B) waiting for lock X (held by 1(A), queue position 1, request #1)
+[34m[B] <- OK QUEUED X owner=1 position=1   (lock 'X' is held by client 1; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+
+[1;33m>>> Ownership validation: B tries to UNLOCK X, which it does not own[0m
+[34m[B] -> UNLOCK X[0m
+    [35m[SERVER][0m 2026-10-23 00:58:44.419 [WARN] Client 2(B) tried to release lock X owned by 1(A) - rejected
+[34m[B] <- ERR NOT_OWNER X owner=1   (you do not own 'X' (owner: client 1))[0m
+
+[1;33m>>> STATUS: X is owned by A, B is in X's wait queue; wait-for graph edge B -> A[0m
+[32m[A] -> STATUS[0m
+[32m[A] <- OK STATUS 9[0m
+[32m[A]      server uptime_s=5 clients=2 locks_held=1 waiting=1 grants=1 deadlocks_detected=0 requests_aborted=0 detection=on persistence=off epoch=0 recovering=0[0m
+[32m[A]      client id=1 name=A held=X waiting=- state=connected[0m
+[32m[A]      client id=2 name=B held=- waiting=X state=connected[0m
+[32m[A]      lock name=X owner=1 held_ms=3658 queue=2[0m
+[32m[A]      edge from=2 to=1 resource=X[0m
+[32m[A]      cycle none[0m
+[32m[A]      last_deadlock none[0m
+[32m[A]      prediction mode=warn order_edges=0 potential_deadlocks=0 refused=0[0m
+[32m[A]      last_prediction none[0m
+
+[1;33m>>> A releases X -> the server hands X to the first waiter (B) and notifies it asynchronously[0m
+[32m[A] -> UNLOCK X[0m
+    [35m[SERVER][0m 2026-10-23 00:58:46.141 [INFO] Client 1(A) released lock X
+    [35m[SERVER][0m 2026-10-23 00:58:46.142 [INFO] Lock X granted to client 2(B) (waited 3654 ms, FIFO queue now 0)
+[34m[B] *** EVENT GRANTED X waited_ms=3654[0m
+[34m[B] *** lock 'X' is now YOURS (waited 3654 ms)[0m
+[32m[A] <- OK RELEASED X   (lock 'X' released)[0m
+[34m[B] -> STATUS[0m
+[34m[B] <- OK STATUS 8[0m
+[34m[B]      server uptime_s=7 clients=2 locks_held=1 waiting=0 grants=2 deadlocks_detected=0 requests_aborted=0 detection=on persistence=off epoch=0 recovering=0[0m
+[34m[B]      client id=1 name=A held=- waiting=- state=connected[0m
+[34m[B]      client id=2 name=B held=X waiting=- state=connected[0m
+[34m[B]      lock name=X owner=2 held_ms=1214 queue=-[0m
+[34m[B]      cycle none[0m
+[34m[B]      last_deadlock none[0m
+[34m[B]      prediction mode=warn order_edges=0 potential_deadlocks=0 refused=0[0m
+[34m[B]      last_prediction none[0m
+[32m[A] -> QUIT[0m
+[32m[A] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:58:48.569 [INFO] Client 1 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:58:48.569 [INFO] Cleanup for client 1(A): holds [-], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:58:48.569 [INFO]   cleanup for client 1(A) complete (0 lock(s) released)
+[34m[B] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:58:49.224 [INFO] Client 2 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:58:49.224 [INFO] Cleanup for client 2(B): holds [X], waiting for nothing
+[34m[B] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:58:49.224 [INFO]   cleanup: releasing lock X held by disconnected client 2(B)
+    [35m[SERVER][0m 2026-10-23 00:58:49.224 [INFO]   cleanup for client 2(B) complete (1 lock(s) released)
+    [35m[SERVER][0m 2026-10-23 00:58:49.831 [INFO] Shutting down: closing 0 client session(s)
+    [35m[SERVER][0m 2026-10-23 00:58:49.831 [INFO] Server stopped. Lock table discarded (locks are kept in memory only; use --state-dir to survive crashes).
+
+[1;36m================ DEMO 2: deadlock detection and recovery ================[0m
+    [35m[SERVER][0m 2026-10-23 00:58:50.178 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: WARN | persistence: OFF
+    [35m[SERVER][0m 2026-10-23 00:58:50.237 [INFO] Client 1 connected from 127.0.0.1:35158
+    [35m[SERVER][0m 2026-10-23 00:58:50.239 [INFO] Client 1 is named 'A'
+[32m[A] connected to 127.0.0.1:5050 as client id 1 (process id 3686, session 2f0df854a8ef54f7)[0m
+[32m[A] <- OK NAME A[0m
+    [35m[SERVER][0m 2026-10-23 00:58:50.634 [INFO] Client 2 connected from 127.0.0.1:35168
+[34m[B] connected to 127.0.0.1:5050 as client id 2 (process id 3694, session 8d33e716bf335f72)[0m
+[34m[B] <- OK NAME B[0m
+    [35m[SERVER][0m 2026-10-23 00:58:50.635 [INFO] Client 2 is named 'B'
+
+[1;33m>>> Step 1: A acquires X[0m
+[32m[A] -> LOCK X[0m
+    [35m[SERVER][0m 2026-10-23 00:58:51.033 [INFO] Client 1(A) acquired lock X
+[32m[A] <- OK GRANTED X   (you now hold lock 'X')[0m
+
+[1;33m>>> Step 2: B acquires Y[0m
+[34m[B] -> LOCK Y[0m
+    [35m[SERVER][0m 2026-10-23 00:58:51.639 [INFO] Client 2(B) acquired lock Y
+[34m[B] <- OK GRANTED Y   (you now hold lock 'Y')[0m
+
+[1;33m>>> Step 3: A requests Y (held by B) -> A waits. Wait-for graph: A -> B[0m
+[32m[A] -> LOCK Y[0m
+[32m[A] <- OK QUEUED Y owner=2 position=1   (lock 'Y' is held by client 2; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:58:52.866 [INFO] Client 1(A) waiting for lock Y (held by 2(B), queue position 1, request #1)
+[32m[A] -> STATUS[0m
+[32m[A] <- OK STATUS 10[0m
+[32m[A]      server uptime_s=3 clients=2 locks_held=2 waiting=1 grants=2 deadlocks_detected=0 requests_aborted=0 detection=on persistence=off epoch=0 recovering=0[0m
+[32m[A]      client id=1 name=A held=X waiting=Y state=connected[0m
+[32m[A]      client id=2 name=B held=Y waiting=- state=connected[0m
+[32m[A]      lock name=X owner=1 held_ms=2443 queue=-[0m
+[32m[A]      lock name=Y owner=2 held_ms=1837 queue=1[0m
+[32m[A]      edge from=1 to=2 resource=Y[0m
+[32m[A]      cycle none[0m
+[32m[A]      last_deadlock none[0m
+[32m[A]      prediction mode=warn order_edges=1 potential_deadlocks=0 refused=0[0m
+[32m[A]      last_prediction none[0m
+
+[1;33m>>> Step 4: B requests X (held by A) -> B -> A closes the cycle A -> B -> A[0m
+
+[1;33m>>>         The server builds the wait-for graph, runs DFS, finds the cycle and aborts the YOUNGEST request (B's)[0m
+[34m[B] -> LOCK X[0m
+[34m[B] *** EVENT WARNING POTENTIAL_DEADLOCK order=Y->X conflicts=X->Y[0m
+    [35m[SERVER][0m 2026-10-23 00:58:54.705 [WARN] POTENTIAL DEADLOCK predicted: client 2(B) locks in the order Y->X but client 1(A) locked in the order X->Y - if both run at the same time they deadlock
+    [35m[SERVER][0m 2026-10-23 00:58:54.705 [INFO] Client 2(B) waiting for lock X (held by 1(A), queue position 1, request #2)
+[34m[B] *** PREDICTED DEADLOCK RISK: you lock in the order Y->X but the opposite order X->Y was used before. If both happen at the same time, they deadlock[0m
+[34m[B] <- OK QUEUED X owner=1 position=1   (lock 'X' is held by client 1; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:58:54.705 [WARN] DEADLOCK detected! cycle: 1(A) --waits for Y--> 2(B) --waits for X--> 1(A)
+    [35m[SERVER][0m 2026-10-23 00:58:54.705 [WARN]   wait-for graph: 2(B) -> 1(A) [X]; 1(A) -> 2(B) [Y]
+[34m[B] *** EVENT ABORTED X reason=DEADLOCK cycle=1(A)-[Y]->2(B)-[X]->1(A)[0m
+[34m[B] *** DEADLOCK! the server aborted your request for 'X' to break the cycle 1(A)-[Y]->2(B)-[X]->1(A). You still hold your other locks: release them (UNLOCKALL) and retry[0m
+    [35m[SERVER][0m 2026-10-23 00:58:54.705 [WARN]   RECOVERY: aborted request #2 of client 2(B) for lock X (youngest request in the cycle); client 2(B) keeps its locks [Y]
+    [35m[SERVER][0m 2026-10-23 00:58:54.705 [INFO]   wait-for graph after recovery: 1(A) -> 2(B) [Y]  => no cycle, deadlock resolved
+
+[1;33m>>> After recovery: no cycle; B still holds Y; A still waits for Y[0m
+[34m[B] -> STATUS[0m
+[34m[B] <- OK STATUS 10[0m
+[34m[B]      server uptime_s=7 clients=2 locks_held=2 waiting=1 grants=2 deadlocks_detected=1 requests_aborted=1 detection=on persistence=off epoch=0 recovering=0[0m
+[34m[B]      client id=1 name=A held=X waiting=Y state=connected[0m
+[34m[B]      client id=2 name=B held=Y waiting=- state=connected[0m
+[34m[B]      lock name=X owner=1 held_ms=6317 queue=-[0m
+[34m[B]      lock name=Y owner=2 held_ms=5711 queue=1[0m
+[34m[B]      edge from=1 to=2 resource=Y[0m
+[34m[B]      cycle none[0m
+[34m[B]      last_deadlock age_ms=2645 victim=2(B) resource=X path=1(A)-[Y]->2(B)-[X]->1(A)[0m
+[34m[B]      prediction mode=warn order_edges=2 potential_deadlocks=1 refused=0[0m
+[34m[B]      last_prediction age_ms=2646 client=2(B) order=Y->X conflicts=X->Y action=warned[0m
+
+[1;33m>>> B (the victim) backs off: releases its locks -> A is granted Y and makes progress[0m
+[34m[B] -> UNLOCKALL[0m
+    [35m[SERVER][0m 2026-10-23 00:58:58.592 [INFO] Client 2(B) released lock Y (UNLOCKALL)
+[32m[A] *** EVENT GRANTED Y waited_ms=5725[0m
+[34m[B] <- OK RELEASED_ALL count=1 locks=Y   (released 1 lock(s))[0m
+    [35m[SERVER][0m 2026-10-23 00:58:58.592 [INFO] Lock Y granted to client 1(A) (waited 5725 ms, FIFO queue now 0)
+[32m[A] *** lock 'Y' is now YOURS (waited 5725 ms)[0m
+[32m[A] -> STATUS[0m
+[32m[A] <- OK STATUS 9[0m
+[32m[A]      server uptime_s=9 clients=2 locks_held=2 waiting=0 grants=3 deadlocks_detected=1 requests_aborted=1 detection=on persistence=off epoch=0 recovering=0[0m
+[32m[A]      client id=1 name=A held=X,Y waiting=- state=connected[0m
+[32m[A]      client id=2 name=B held=- waiting=- state=connected[0m
+[32m[A]      lock name=X owner=1 held_ms=8781 queue=-[0m
+[32m[A]      lock name=Y owner=1 held_ms=1223 queue=-[0m
+[32m[A]      cycle none[0m
+[32m[A]      last_deadlock age_ms=5110 victim=2(B) resource=X path=1(A)-[Y]->2(B)-[X]->1(A)[0m
+[32m[A]      prediction mode=warn order_edges=2 potential_deadlocks=1 refused=0[0m
+[32m[A]      last_prediction age_ms=5110 client=2(B) order=Y->X conflicts=X->Y action=warned[0m
+[32m[A] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:59:01.037 [INFO] Client 1 disconnected: client sent QUIT
+[32m[A] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:01.037 [INFO] Cleanup for client 1(A): holds [X,Y], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:01.037 [INFO]   cleanup: releasing lock X held by disconnected client 1(A)
+    [35m[SERVER][0m 2026-10-23 00:59:01.037 [INFO]   cleanup: releasing lock Y held by disconnected client 1(A)
+    [35m[SERVER][0m 2026-10-23 00:59:01.037 [INFO]   cleanup for client 1(A) complete (2 lock(s) released)
+[34m[B] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:59:01.651 [INFO] Client 2 disconnected: client sent QUIT
+[34m[B] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:01.651 [INFO] Cleanup for client 2(B): holds [-], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:01.651 [INFO]   cleanup for client 2(B) complete (0 lock(s) released)
+    [35m[SERVER][0m 2026-10-23 00:59:02.257 [INFO] Shutting down: closing 0 client session(s)
+    [35m[SERVER][0m 2026-10-23 00:59:02.258 [INFO] Server stopped. Lock table discarded (locks are kept in memory only; use --state-dir to survive crashes).
+
+[1;36m================ DEMO 3: client crash and automatic cleanup ================[0m
+    [35m[SERVER][0m 2026-10-23 00:59:02.610 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: WARN | persistence: OFF
+    [35m[SERVER][0m 2026-10-23 00:59:02.659 [INFO] Client 1 connected from 127.0.0.1:56520
+    [35m[SERVER][0m 2026-10-23 00:59:02.661 [INFO] Client 1 is named 'A'
+[32m[A] connected to 127.0.0.1:5050 as client id 1 (process id 3732, session ce2b2c78616f7bf9)[0m
+[32m[A] <- OK NAME A[0m
+    [35m[SERVER][0m 2026-10-23 00:59:03.073 [INFO] Client 2 connected from 127.0.0.1:56536
+[34m[B] connected to 127.0.0.1:5050 as client id 2 (process id 3740, session dedaf00b3f83c105)[0m
+[34m[B] <- OK NAME B[0m
+    [35m[SERVER][0m 2026-10-23 00:59:03.074 [INFO] Client 2 is named 'B'
+    [35m[SERVER][0m 2026-10-23 00:59:03.485 [INFO] Client 3 connected from 127.0.0.1:56538
+    [35m[SERVER][0m 2026-10-23 00:59:03.486 [INFO] Client 3 is named 'C'
+[33m[C] connected to 127.0.0.1:5050 as client id 3 (process id 3748, session 0496f2894deac0fb)[0m
+[33m[C] <- OK NAME C[0m
+
+[1;33m>>> A acquires X; B and C queue for X (FIFO: B first, then C)[0m
+[32m[A] -> LOCK X[0m
+[32m[A] <- OK GRANTED X   (you now hold lock 'X')[0m
+    [35m[SERVER][0m 2026-10-23 00:59:03.883 [INFO] Client 1(A) acquired lock X
+[34m[B] -> LOCK X[0m
+[34m[B] <- OK QUEUED X owner=1 position=1   (lock 'X' is held by client 1; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:04.498 [INFO] Client 2(B) waiting for lock X (held by 1(A), queue position 1, request #1)
+[33m[C] -> LOCK X[0m
+[33m[C] <- OK QUEUED X owner=1 position=2   (lock 'X' is held by client 1; you are #2 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:05.113 [INFO] Client 3(C) waiting for lock X (held by 1(A), queue position 2, request #2)
+[32m[A] -> STATUS[0m
+[32m[A] <- OK STATUS 11[0m
+[32m[A]      server uptime_s=3 clients=3 locks_held=1 waiting=2 grants=1 deadlocks_detected=0 requests_aborted=0 detection=on persistence=off epoch=0 recovering=0[0m
+[32m[A]      client id=1 name=A held=X waiting=- state=connected[0m
+[32m[A]      client id=2 name=B held=- waiting=X state=connected[0m
+[32m[A]      client id=3 name=C held=- waiting=X state=connected[0m
+[32m[A]      lock name=X owner=1 held_ms=1842 queue=2,3[0m
+[32m[A]      edge from=2 to=1 resource=X[0m
+[32m[A]      edge from=3 to=1 resource=X[0m
+[32m[A]      cycle none[0m
+[32m[A]      last_deadlock none[0m
+[32m[A]      prediction mode=warn order_edges=0 potential_deadlocks=0 refused=0[0m
+[32m[A]      last_prediction none[0m
+
+[1;33m>>> kill -9 3732   (client A crashes: no QUIT, no UNLOCK)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:06.948 [INFO] Client 1 disconnected: connection closed by peer (EOF)
+    [35m[SERVER][0m 2026-10-23 00:59:06.948 [INFO] Cleanup for client 1(A): holds [X], waiting for nothing
+[34m[B] *** EVENT GRANTED X waited_ms=2450[0m
+[34m[B] *** lock 'X' is now YOURS (waited 2450 ms)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:06.948 [INFO]   cleanup: releasing lock X held by disconnected client 1(A)
+    [35m[SERVER][0m 2026-10-23 00:59:06.948 [INFO] Lock X granted to client 2(B) (waited 2450 ms, FIFO queue now 1)
+    [35m[SERVER][0m 2026-10-23 00:59:06.948 [INFO]   cleanup for client 1(A) complete (1 lock(s) released)
+
+[1;33m>>> The server saw EOF on A's socket: it released X and handed it to B (the first waiter)[0m
+
+[1;33m>>> Now a WAITING client crashes: C's pending request must disappear from X's queue[0m
+
+[1;33m>>> kill -9 3748   (client C crashes: no QUIT, no UNLOCK)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:08.378 [INFO] Client 3 disconnected: connection closed by peer (EOF)
+    [35m[SERVER][0m 2026-10-23 00:59:08.378 [INFO] Cleanup for client 3(C): holds [-], waiting for X
+    [35m[SERVER][0m 2026-10-23 00:59:08.378 [INFO]   cleanup: removed pending request of client 3(C) from the queue of lock X
+    [35m[SERVER][0m 2026-10-23 00:59:08.378 [INFO]   cleanup for client 3(C) complete (0 lock(s) released)
+[34m[B] -> STATUS[0m
+[34m[B] <- OK STATUS 7[0m
+[34m[B]      server uptime_s=6 clients=1 locks_held=1 waiting=0 grants=2 deadlocks_detected=0 requests_aborted=0 detection=on persistence=off epoch=0 recovering=0[0m
+[34m[B]      client id=2 name=B held=X waiting=- state=connected[0m
+[34m[B]      lock name=X owner=2 held_ms=2240 queue=-[0m
+[34m[B]      cycle none[0m
+[34m[B]      last_deadlock none[0m
+[34m[B]      prediction mode=warn order_edges=0 potential_deadlocks=0 refused=0[0m
+[34m[B]      last_prediction none[0m
+[34m[B] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:59:10.411 [INFO] Client 2 disconnected: client sent QUIT
+[34m[B] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:10.411 [INFO] Cleanup for client 2(B): holds [X], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:10.411 [INFO]   cleanup: releasing lock X held by disconnected client 2(B)
+    [35m[SERVER][0m 2026-10-23 00:59:10.411 [INFO]   cleanup for client 2(B) complete (1 lock(s) released)
+    [35m[SERVER][0m 2026-10-23 00:59:11.030 [INFO] Shutting down: closing 0 client session(s)
+    [35m[SERVER][0m 2026-10-23 00:59:11.030 [INFO] Server stopped. Lock table discarded (locks are kept in memory only; use --state-dir to survive crashes).
+
+[1;36m================ DEMO 4: status view and performance ================[0m
+    [35m[SERVER][0m 2026-10-23 00:59:11.393 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: WARN | persistence: OFF
+    [35m[SERVER][0m 2026-10-23 00:59:11.445 [INFO] Client 1 connected from 127.0.0.1:54066
+    [35m[SERVER][0m 2026-10-23 00:59:11.446 [INFO] Client 1 is named 'A'
+[32m[A] connected to 127.0.0.1:5050 as client id 1 (process id 3780, session 54c4d729a9974839)[0m
+[32m[A] <- OK NAME A[0m
+    [35m[SERVER][0m 2026-10-23 00:59:11.847 [INFO] Client 2 connected from 127.0.0.1:54072
+[34m[B] connected to 127.0.0.1:5050 as client id 2 (process id 3788, session 72956a4bf5ace2e5)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:11.848 [INFO] Client 2 is named 'B'
+[34m[B] <- OK NAME B[0m
+    [35m[SERVER][0m 2026-10-23 00:59:12.273 [INFO] Client 3 connected from 127.0.0.1:54088
+[33m[C] connected to 127.0.0.1:5050 as client id 3 (process id 3796, session 60cb115fd00b2aa8)[0m
+[33m[C] <- OK NAME C[0m
+    [35m[SERVER][0m 2026-10-23 00:59:12.274 [INFO] Client 3 is named 'C'
+
+[1;33m>>> Build some state: A holds X and Y, B holds Z, B waits for X, C waits for X[0m
+[32m[A] -> LOCK X[0m
+[32m[A] <- OK GRANTED X   (you now hold lock 'X')[0m
+    [35m[SERVER][0m 2026-10-23 00:59:12.668 [INFO] Client 1(A) acquired lock X
+[32m[A] -> LOCK Y[0m
+[32m[A] <- OK GRANTED Y   (you now hold lock 'Y')[0m
+    [35m[SERVER][0m 2026-10-23 00:59:13.284 [INFO] Client 1(A) acquired lock Y
+[34m[B] -> LOCK Z[0m
+    [35m[SERVER][0m 2026-10-23 00:59:13.888 [INFO] Client 2(B) acquired lock Z
+[34m[B] <- OK GRANTED Z   (you now hold lock 'Z')[0m
+[34m[B] -> LOCK X[0m
+[34m[B] <- OK QUEUED X owner=1 position=1   (lock 'X' is held by client 1; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:14.503 [INFO] Client 2(B) waiting for lock X (held by 1(A), queue position 1, request #1)
+[33m[C] -> LOCK X[0m
+[33m[C] <- OK QUEUED X owner=1 position=2   (lock 'X' is held by client 1; you are #2 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:15.111 [INFO] Client 3(C) waiting for lock X (held by 1(A), queue position 2, request #2)
+
+[1;33m>>> STATUS = live lock table, FIFO queues, wait-for graph edges, cycle check[0m
+[33m[C] -> STATUS[0m
+[33m[C] <- OK STATUS 13[0m
+[33m[C]      server uptime_s=4 clients=3 locks_held=3 waiting=2 grants=3 deadlocks_detected=0 requests_aborted=0 detection=on persistence=off epoch=0 recovering=0[0m
+[33m[C]      client id=1 name=A held=X,Y waiting=- state=connected[0m
+[33m[C]      client id=2 name=B held=Z waiting=X state=connected[0m
+[33m[C]      client id=3 name=C held=- waiting=X state=connected[0m
+[33m[C]      lock name=X owner=1 held_ms=3657 queue=2,3[0m
+[33m[C]      lock name=Y owner=1 held_ms=3040 queue=-[0m
+[33m[C]      lock name=Z owner=2 held_ms=2437 queue=-[0m
+[33m[C]      edge from=2 to=1 resource=X[0m
+[33m[C]      edge from=3 to=1 resource=X[0m
+[33m[C]      cycle none[0m
+[33m[C]      last_deadlock none[0m
+[33m[C]      prediction mode=warn order_edges=2 potential_deadlocks=0 refused=0[0m
+[33m[C]      last_prediction none[0m
+[32m[A] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:59:18.278 [INFO] Client 1 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:59:18.278 [INFO] Cleanup for client 1(A): holds [X,Y], waiting for nothing
+[34m[B] *** EVENT GRANTED X waited_ms=4432[0m
+[34m[B] *** lock 'X' is now YOURS (waited 4432 ms)[0m
+[32m[A] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:18.278 [INFO]   cleanup: releasing lock X held by disconnected client 1(A)
+    [35m[SERVER][0m 2026-10-23 00:59:18.278 [INFO] Lock X granted to client 2(B) (waited 4432 ms, FIFO queue now 1)
+    [35m[SERVER][0m 2026-10-23 00:59:18.278 [INFO]   cleanup: releasing lock Y held by disconnected client 1(A)
+    [35m[SERVER][0m 2026-10-23 00:59:18.278 [INFO]   cleanup for client 1(A) complete (2 lock(s) released)
+[34m[B] -> QUIT[0m
+[34m[B] <- OK BYE   (session closed)[0m
+[33m[C] *** EVENT GRANTED X waited_ms=4432[0m
+[33m[C] *** lock 'X' is now YOURS (waited 4432 ms)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:18.885 [INFO] Client 2 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:59:18.886 [INFO] Cleanup for client 2(B): holds [X,Z], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:18.886 [INFO]   cleanup: releasing lock X held by disconnected client 2(B)
+    [35m[SERVER][0m 2026-10-23 00:59:18.886 [INFO] Lock X granted to client 3(C) (waited 4432 ms, FIFO queue now 0)
+    [35m[SERVER][0m 2026-10-23 00:59:18.886 [INFO]   cleanup: releasing lock Z held by disconnected client 2(B)
+    [35m[SERVER][0m 2026-10-23 00:59:18.886 [INFO]   cleanup for client 2(B) complete (2 lock(s) released)
+[33m[C] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:59:19.499 [INFO] Client 3 disconnected: client sent QUIT
+[33m[C] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:19.499 [INFO] Cleanup for client 3(C): holds [X], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:19.499 [INFO]   cleanup: releasing lock X held by disconnected client 3(C)
+    [35m[SERVER][0m 2026-10-23 00:59:19.499 [INFO]   cleanup for client 3(C) complete (1 lock(s) released)
+    [35m[SERVER][0m 2026-10-23 00:59:20.115 [INFO] Shutting down: closing 0 client session(s)
+    [35m[SERVER][0m 2026-10-23 00:59:20.115 [INFO] Server stopped. Lock table discarded (locks are kept in memory only; use --state-dir to survive crashes).
+
+[1;33m>>> Benchmark (server restarted with --log-level error so 1000s of log lines do not flood the screen)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:20.464 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: WARN | persistence: OFF
+
+[1;33m>>> Uncontended: every client locks its own resource (latency = LOCK -> OK GRANTED)[0m
+mode         clients  metric   samples  errors  wall_s  throughput_ops_s  mean_us  median_us  p95_us  p99_us   min_us  max_us
+uncontended  4        acquire  4000     0       0.7740  5167.9            379.27   276.88     777.32  1523.55  28.66   15757.88
+uncontended  4        release  4000     0       0.7740  5167.9            386.34   274.69     803.53  1556.03  24.92   21593.05
+
+[1;33m>>> Contended: 4 clients fight for ONE lock (latency includes time spent queued)[0m
+mode       clients  metric   samples  errors  wall_s  throughput_ops_s  mean_us  median_us  p95_us  p99_us   min_us  max_us
+contended  4        acquire  1200     0       0.2277  5271.2            556.99   506.75     854.10  1401.23  125.38  3586.48
+contended  4        release  1200     0       0.2277  5271.2            198.48   179.88     328.01  636.30   75.62   1788.64
+
+[1;33m>>> Deadlock resolution: time from the cycle-closing LOCK until the victim's EVENT ABORTED[0m
+mode      clients  metric               samples  errors  wall_s  throughput_ops_s  mean_us  median_us  p95_us  p99_us  min_us  max_us
+deadlock  2        deadlock_resolution  200      0       0.1202  1663.9            101.17   79.95      206.55  291.31  64.27   297.85
+
+[1;33m>>> Full benchmark with graphs:  python3 scripts/run_benchmark.py && python3 scripts/plot_results.py[0m
+
+[1;36m================ DEMO 5: SERVER crash and recovery (journal + RESUME) ================[0m
+
+[1;33m>>> Server started with --state-dir: every grant/release is written to a journal on disk BEFORE the client is told[0m
+    [35m[SERVER][0m 2026-10-23 00:59:21.998 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: WARN | persistence: /tmp/dlm-demo.LF2NaC/state/dlm.journal epoch 1
+    [35m[SERVER][0m 2026-10-23 00:59:21.998 [INFO] Crash recovery: no journal yet in /tmp/dlm-demo.LF2NaC/state - fresh start
+    [35m[SERVER][0m 2026-10-23 00:59:22.058 [INFO] Client 1 connected from 127.0.0.1:60622
+    [35m[SERVER][0m 2026-10-23 00:59:22.061 [INFO] Client 1 is named 'A'
+[32m[A] connected to 127.0.0.1:5050 as client id 1 (process id 3872, session 6bfd98c72be4c8a2)[0m
+[32m[A] <- OK NAME A[0m
+    [35m[SERVER][0m 2026-10-23 00:59:22.460 [INFO] Client 2 connected from 127.0.0.1:60626
+    [35m[SERVER][0m 2026-10-23 00:59:22.461 [INFO] Client 2 is named 'B'
+[34m[B] connected to 127.0.0.1:5050 as client id 2 (process id 3880, session 5c67ec6c394fc8ac)[0m
+[34m[B] <- OK NAME B[0m
+    [35m[SERVER][0m 2026-10-23 00:59:22.870 [INFO] Client 3 connected from 127.0.0.1:60628
+    [35m[SERVER][0m 2026-10-23 00:59:22.871 [INFO] Client 3 is named 'C'
+[33m[C] connected to 127.0.0.1:5050 as client id 3 (process id 3888, session ff07252d034f82ba)[0m
+[33m[C] <- OK NAME C[0m
+
+[1;33m>>> A holds X and Y, B holds Z, C waits for X.  (A and C run with --reconnect, B does not)[0m
+[32m[A] -> LOCK X[0m
+[32m[A] <- OK GRANTED X   (you now hold lock 'X')[0m
+    [35m[SERVER][0m 2026-10-23 00:59:23.275 [INFO] Client 1(A) acquired lock X
+[32m[A] -> LOCK Y[0m
+[32m[A] <- OK GRANTED Y   (you now hold lock 'Y')[0m
+    [35m[SERVER][0m 2026-10-23 00:59:23.889 [INFO] Client 1(A) acquired lock Y
+[34m[B] -> LOCK Z[0m
+    [35m[SERVER][0m 2026-10-23 00:59:24.496 [INFO] Client 2(B) acquired lock Z
+[34m[B] <- OK GRANTED Z   (you now hold lock 'Z')[0m
+[33m[C] -> LOCK X[0m
+    [35m[SERVER][0m 2026-10-23 00:59:25.106 [INFO] Client 3(C) waiting for lock X (held by 1(A), queue position 1, request #1)
+[33m[C] <- OK QUEUED X owner=1 position=1   (lock 'X' is held by client 1; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+
+[1;33m>>> The journal file /tmp/dlm-demo.LF2NaC/state/dlm.journal - one CRC-32-checked line per change:[0m
+        E 1 *4d4ab2a1
+        N 6bfd98c72be4c8a2 A *8e4b9688
+        N 5c67ec6c394fc8ac B *fda03d30
+        N ff07252d034f82ba C *d1757451
+        G X 6bfd98c72be4c8a2 *a97f2dd4
+        G Y 6bfd98c72be4c8a2 *462d9b35
+        G Z 5c67ec6c394fc8ac *c9ab32bc
+
+[1;33m>>> kill -9 3861   (the SERVER crashes: no cleanup code runs, the in-memory lock table is gone)[0m
+[34m[B] *** connection to the lock server was lost (server stopped or crashed). Exiting.[0m
+[34m[0m
+[33m[C] *** connection to the lock server was lost. Reconnecting for up to 30 s (you held: nothing) ...[0m
+[32m[A] *** connection to the lock server was lost. Reconnecting for up to 30 s (you held: X,Y) ...[0m
+
+[1;33m>>> Restart on the SAME --state-dir: replay the journal, reserve the recovered locks for 6 s[0m
+    [35m[SERVER][0m 2026-10-23 00:59:27.858 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: WARN | persistence: /tmp/dlm-demo.LF2NaC/state/dlm.journal epoch 2
+    [35m[SERVER][0m 2026-10-23 00:59:27.859 [INFO] Crash recovery: replayed 7 journal record(s); 3 lock(s) were held when the previous server (epoch 1) stopped
+    [35m[SERVER][0m 2026-10-23 00:59:27.859 [INFO] Recovered session 2(B) (token 5c67ec6c394fc8ac) owns [Z] - reserved until it sends RESUME or the grace period ends
+    [35m[SERVER][0m 2026-10-23 00:59:27.859 [INFO] Recovered session 1(A) (token 6bfd98c72be4c8a2) owns [X,Y] - reserved until it sends RESUME or the grace period ends
+    [35m[SERVER][0m 2026-10-23 00:59:27.859 [INFO] Crash recovery: locks are reserved for 6000 ms; clients reclaim them with RESUME <session>, the rest are then released
+    [35m[SERVER][0m 2026-10-23 00:59:27.864 [INFO] Client 3 connected from 127.0.0.1:55434
+    [35m[SERVER][0m 2026-10-23 00:59:27.867 [INFO] Client 3(A) RESUMED session 6bfd98c72be4c8a2 (was client 1) and got back [X,Y]
+    [35m[SERVER][0m 2026-10-23 00:59:27.867 [INFO] Client 3 is named 'A'
+[32m[A] *** reconnected as client id 3 (server epoch 2)[0m
+[32m[A] <- OK RESUMED session=6bfd98c72be4c8a2 count=2 locks=X,Y   (the restarted server gave back your locks: X,Y)[0m
+[33m[C] *** reconnected as client id 4 (server epoch 2)[0m
+[33m[C] <- ERR UNKNOWN_SESSION ff07252d034f82ba   (no recovered session with that token (nothing to resume))[0m
+    [35m[SERVER][0m 2026-10-23 00:59:27.868 [INFO] Client 4 connected from 127.0.0.1:55446
+    [35m[SERVER][0m 2026-10-23 00:59:27.869 [INFO] Client 4 tried to RESUME unknown session ff07252d034f82ba
+[32m[A] *** crash recovery worked: you still own X,Y[0m
+[33m[C] *** your queued request for 'X' was lost in the crash; send LOCK X again[0m
+    [35m[SERVER][0m 2026-10-23 00:59:27.869 [INFO] Client 4 is named 'C'
+
+[1;33m>>> A reconnected by itself and sent RESUME <session>: it owns X and Y again. C was told its queued request was lost[0m
+    [35m[SERVER][0m 2026-10-23 00:59:29.723 [INFO] Client 5 connected from 127.0.0.1:55458
+    [35m[SERVER][0m 2026-10-23 00:59:29.724 [INFO] Client 5 is named 'D'
+[36m[D] connected to 127.0.0.1:5050 as client id 5 (process id 3922, session 17c3b7e065e2fbe5)[0m
+[36m[D] <- OK NAME D[0m
+
+[1;33m>>> D tries B's lock Z: it is RESERVED for B during the grace period, so D has to queue[0m
+[36m[D] -> TRYLOCK Z[0m
+    [35m[SERVER][0m 2026-10-23 00:59:30.119 [INFO] Client 5(D) TRYLOCK Z failed (held by 2(B))
+[36m[D] <- ERR BUSY Z owner=2   (lock 'Z' is held by client 2 (TRYLOCK does not wait))[0m
+[36m[D] -> LOCK Z[0m
+[36m[D] <- OK QUEUED Z owner=2 position=1   (lock 'Z' is held by client 2; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:30.728 [INFO] Client 5(D) waiting for lock Z (held by 2(B), queue position 1, request #1)
+[33m[C] -> LOCK X[0m
+[33m[C] <- OK QUEUED X owner=3 position=1   (lock 'X' is held by client 3; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:31.341 [INFO] Client 4(C) waiting for lock X (held by 3(A), queue position 1, request #2)
+[36m[D] -> STATUS[0m
+[36m[D] <- OK STATUS 14[0m
+[36m[D]      server uptime_s=4 clients=4 locks_held=3 waiting=2 grants=0 deadlocks_detected=0 requests_aborted=0 detection=on persistence=on epoch=2 recovering=1[0m
+[36m[D]      client id=2 name=B held=Z waiting=- state=recovered[0m
+[36m[D]      client id=3 name=A held=X,Y waiting=- state=connected[0m
+[36m[D]      client id=4 name=C held=- waiting=X state=connected[0m
+[36m[D]      client id=5 name=D held=- waiting=Z state=connected[0m
+[36m[D]      lock name=X owner=3 held_ms=4093 queue=4[0m
+[36m[D]      lock name=Y owner=3 held_ms=4093 queue=-[0m
+[36m[D]      lock name=Z owner=2 held_ms=4093 queue=5[0m
+[36m[D]      edge from=4 to=3 resource=X[0m
+[36m[D]      edge from=5 to=2 resource=Z[0m
+[36m[D]      cycle none[0m
+[36m[D]      last_deadlock none[0m
+[36m[D]      prediction mode=warn order_edges=0 potential_deadlocks=0 refused=0[0m
+[36m[D]      last_prediction none[0m
+
+[1;33m>>> B never comes back. When the grace period ends, Z is released and handed to the waiter D[0m
+    [35m[SERVER][0m 2026-10-23 00:59:33.859 [INFO] Grace period over: recovered session 2(B) did not RESUME; releasing its locks
+    [35m[SERVER][0m 2026-10-23 00:59:33.859 [INFO] Cleanup for client 2(B): holds [Z], waiting for nothing
+[36m[D] *** EVENT GRANTED Z waited_ms=3131[0m
+[36m[D] *** lock 'Z' is now YOURS (waited 3131 ms)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:33.859 [INFO]   cleanup: releasing lock Z held by unclaimed recovered session 2(B)
+    [35m[SERVER][0m 2026-10-23 00:59:33.859 [INFO] Lock Z granted to client 5(D) (waited 3131 ms, FIFO queue now 0)
+    [35m[SERVER][0m 2026-10-23 00:59:33.859 [INFO]   cleanup for client 2(B) complete (1 lock(s) released)
+    [35m[SERVER][0m 2026-10-23 00:59:33.859 [INFO] Crash recovery finished: 1 session(s) did not RESUME in time; their locks were released
+[32m[A] -> UNLOCK X[0m
+[32m[A] <- OK RELEASED X   (lock 'X' released)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:38.206 [INFO] Client 3(A) released lock X
+[33m[C] *** EVENT GRANTED X waited_ms=6865[0m
+    [35m[SERVER][0m 2026-10-23 00:59:38.207 [INFO] Lock X granted to client 4(C) (waited 6865 ms, FIFO queue now 0)
+[33m[C] *** lock 'X' is now YOURS (waited 6865 ms)[0m
+
+[1;33m>>> A releases X: the FIFO hand-off to C works exactly as before the crash[0m
+[32m[A] -> QUIT[0m
+[32m[A] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:39.430 [INFO] Client 3 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:59:39.430 [INFO] Cleanup for client 3(A): holds [Y], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:39.430 [INFO]   cleanup: releasing lock Y held by disconnected client 3(A)
+    [35m[SERVER][0m 2026-10-23 00:59:39.474 [INFO]   cleanup for client 3(A) complete (1 lock(s) released)
+[33m[C] -> QUIT[0m
+[33m[C] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:40.036 [INFO] Client 4 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:59:40.036 [INFO] Cleanup for client 4(C): holds [X], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:40.036 [INFO]   cleanup: releasing lock X held by disconnected client 4(C)
+    [35m[SERVER][0m 2026-10-23 00:59:40.036 [INFO]   cleanup for client 4(C) complete (1 lock(s) released)
+[36m[D] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:59:40.657 [INFO] Client 5 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:59:40.657 [INFO] Cleanup for client 5(D): holds [Z], waiting for nothing
+[36m[D] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:40.657 [INFO]   cleanup: releasing lock Z held by disconnected client 5(D)
+    [35m[SERVER][0m 2026-10-23 00:59:40.657 [INFO]   cleanup for client 5(D) complete (1 lock(s) released)
+    [35m[SERVER][0m 2026-10-23 00:59:41.276 [INFO] Shutting down: closing 0 client session(s)
+    [35m[SERVER][0m 2026-10-23 00:59:41.276 [INFO] Server stopped. All locks released and journaled: a clean shutdown leaves nothing to recover.
+
+[1;33m>>> After a CLEAN shutdown every lock is released (last journal records below), so a restart recovers nothing:[0m
+        R Y *174aee3e
+        R X *604ddea8
+        R Z *8e43bf84
+
+[1;36m================ DEMO 6: deadlock PREDICTION (lock-order learning) - the novelty ================[0m
+
+[1;33m>>> Part 1 (warn mode): A and B use OPPOSITE lock orders, but at DIFFERENT times, so no deadlock can happen[0m
+    [35m[SERVER][0m 2026-10-23 00:59:41.635 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: WARN | persistence: OFF
+    [35m[SERVER][0m 2026-10-23 00:59:41.702 [INFO] Client 1 connected from 127.0.0.1:50636
+    [35m[SERVER][0m 2026-10-23 00:59:41.705 [INFO] Client 1 is named 'A'
+[32m[A] connected to 127.0.0.1:5050 as client id 1 (process id 3958, session 94298797f4d9ac1a)[0m
+[32m[A] <- OK NAME A[0m
+    [35m[SERVER][0m 2026-10-23 00:59:42.110 [INFO] Client 2 connected from 127.0.0.1:50652
+[34m[B] connected to 127.0.0.1:5050 as client id 2 (process id 3966, session d6a02323f682d19c)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:42.111 [INFO] Client 2 is named 'B'
+[34m[B] <- OK NAME B[0m
+
+[1;33m>>> A takes X then Y: the server learns the order X -> Y[0m
+[32m[A] -> LOCK X[0m
+[32m[A] <- OK GRANTED X   (you now hold lock 'X')[0m
+    [35m[SERVER][0m 2026-10-23 00:59:42.504 [INFO] Client 1(A) acquired lock X
+[32m[A] -> LOCK Y[0m
+    [35m[SERVER][0m 2026-10-23 00:59:43.113 [INFO] Client 1(A) acquired lock Y
+[32m[A] <- OK GRANTED Y   (you now hold lock 'Y')[0m
+[32m[A] -> UNLOCKALL[0m
+[32m[A] <- OK RELEASED_ALL count=2 locks=X,Y   (released 2 lock(s))[0m
+    [35m[SERVER][0m 2026-10-23 00:59:43.727 [INFO] Client 1(A) released lock X (UNLOCKALL)
+    [35m[SERVER][0m 2026-10-23 00:59:43.727 [INFO] Client 1(A) released lock Y (UNLOCKALL)
+
+[1;33m>>> Later B takes Y then X. Nothing deadlocks - detection sees nothing - but the PREDICTION fires[0m
+[34m[B] -> LOCK Y[0m
+[34m[B] <- OK GRANTED Y   (you now hold lock 'Y')[0m
+    [35m[SERVER][0m 2026-10-23 00:59:44.960 [INFO] Client 2(B) acquired lock Y
+[34m[B] -> LOCK X[0m
+[34m[B] *** EVENT WARNING POTENTIAL_DEADLOCK order=Y->X conflicts=X->Y[0m
+    [35m[SERVER][0m 2026-10-23 00:59:45.565 [WARN] POTENTIAL DEADLOCK predicted: client 2(B) locks in the order Y->X but client 1(A) locked in the order X->Y - if both run at the same time they deadlock
+    [35m[SERVER][0m 2026-10-23 00:59:45.565 [INFO] Client 2(B) acquired lock X
+[34m[B] *** PREDICTED DEADLOCK RISK: you lock in the order Y->X but the opposite order X->Y was used before. If both happen at the same time, they deadlock[0m
+[34m[B] <- OK GRANTED X   (you now hold lock 'X')[0m
+[34m[B] -> STATUS[0m
+[34m[B] <- OK STATUS 9[0m
+[34m[B]      server uptime_s=5 clients=2 locks_held=2 waiting=0 grants=4 deadlocks_detected=0 requests_aborted=0 detection=on persistence=off epoch=0 recovering=0[0m
+[34m[B]      client id=1 name=A held=- waiting=- state=connected[0m
+[34m[B]      client id=2 name=B held=X,Y waiting=- state=connected[0m
+[34m[B]      lock name=X owner=2 held_ms=1213 queue=-[0m
+[34m[B]      lock name=Y owner=2 held_ms=1819 queue=-[0m
+[34m[B]      cycle none[0m
+[34m[B]      last_deadlock none[0m
+[34m[B]      prediction mode=warn order_edges=2 potential_deadlocks=1 refused=0[0m
+[34m[B]      last_prediction age_ms=1213 client=2(B) order=Y->X conflicts=X->Y action=warned[0m
+[32m[A] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:59:48.005 [INFO] Client 1 disconnected: client sent QUIT
+[32m[A] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:48.005 [INFO] Cleanup for client 1(A): holds [-], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:48.005 [INFO]   cleanup for client 1(A) complete (0 lock(s) released)
+[34m[B] -> QUIT[0m
+    [35m[SERVER][0m 2026-10-23 00:59:47.965 [INFO] Client 2 disconnected: client sent QUIT
+[34m[B] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:47.965 [INFO] Cleanup for client 2(B): holds [X,Y], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:47.965 [INFO]   cleanup: releasing lock X held by disconnected client 2(B)
+    [35m[SERVER][0m 2026-10-23 00:59:47.965 [INFO]   cleanup: releasing lock Y held by disconnected client 2(B)
+    [35m[SERVER][0m 2026-10-23 00:59:47.965 [INFO]   cleanup for client 2(B) complete (2 lock(s) released)
+    [35m[SERVER][0m 2026-10-23 00:59:48.581 [INFO] Shutting down: closing 0 client session(s)
+    [35m[SERVER][0m 2026-10-23 00:59:48.581 [INFO] Server stopped. Lock table discarded (locks are kept in memory only; use --state-dir to survive crashes).
+
+[1;33m>>> Part 2 (prevent mode): the classic deadlock is REFUSED before it can form[0m
+    [35m[SERVER][0m 2026-10-23 00:59:48.932 [INFO] Lock server listening on 0.0.0.0:5050 | deadlock detection: ON | recovery policy: abort youngest request in cycle | prediction: PREVENT | persistence: OFF
+    [35m[SERVER][0m 2026-10-23 00:59:49.003 [INFO] Client 1 connected from 127.0.0.1:60708
+    [35m[SERVER][0m 2026-10-23 00:59:49.006 [INFO] Client 1 is named 'A'
+[32m[A] connected to 127.0.0.1:5050 as client id 1 (process id 3997, session 2eb28338d5535b1e)[0m
+[32m[A] <- OK NAME A[0m
+    [35m[SERVER][0m 2026-10-23 00:59:49.411 [INFO] Client 2 connected from 127.0.0.1:60722
+[34m[B] connected to 127.0.0.1:5050 as client id 2 (process id 4005, session 25cc2c5099e40be8)[0m
+[34m[B] <- OK NAME B[0m
+    [35m[SERVER][0m 2026-10-23 00:59:49.413 [INFO] Client 2 is named 'B'
+[32m[A] -> LOCK X[0m
+    [35m[SERVER][0m 2026-10-23 00:59:49.807 [INFO] Client 1(A) acquired lock X
+[32m[A] <- OK GRANTED X   (you now hold lock 'X')[0m
+[34m[B] -> LOCK Y[0m
+    [35m[SERVER][0m 2026-10-23 00:59:50.414 [INFO] Client 2(B) acquired lock Y
+[34m[B] <- OK GRANTED Y   (you now hold lock 'Y')[0m
+
+[1;33m>>> A waits for Y: the server learns X -> Y[0m
+[32m[A] -> LOCK Y[0m
+[32m[A] <- OK QUEUED Y owner=2 position=1   (lock 'Y' is held by client 2; you are #1 in its queue. You will get an EVENT when it is granted)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:51.027 [INFO] Client 1(A) waiting for lock Y (held by 2(B), queue position 1, request #1)
+
+[1;33m>>> B now asks for X while holding Y (order Y -> X). Detection would wait for the cycle; prediction refuses it now[0m
+[34m[B] -> LOCK X[0m
+    [35m[SERVER][0m 2026-10-23 00:59:51.644 [WARN] PREDICTED DEADLOCK prevented: client 2(B) holds Y and requests X (order Y->X), but the order X->Y was learned from client 1(A) - request refused
+[34m[B] <- ERR ORDER_VIOLATION X order=Y->X conflicts=X->Y hint=release_Y_first   (refused to prevent a deadlock: order Y->X conflicts with X->Y. Release your lock first and take them in that order)[0m
+
+[1;33m>>> B follows the hint and releases Y: A gets Y. No deadlock, no victim, no wasted work[0m
+[34m[B] -> UNLOCK Y[0m
+    [35m[SERVER][0m 2026-10-23 00:59:52.873 [INFO] Client 2(B) released lock Y
+    [35m[SERVER][0m 2026-10-23 00:59:52.873 [INFO] Lock Y granted to client 1(A) (waited 1845 ms, FIFO queue now 0)
+[32m[A] *** EVENT GRANTED Y waited_ms=1845[0m
+[32m[A] *** lock 'Y' is now YOURS (waited 1845 ms)[0m
+[34m[B] <- OK RELEASED Y   (lock 'Y' released)[0m
+[32m[A] -> STATUS[0m
+[32m[A] <- OK STATUS 9[0m
+[32m[A]      server uptime_s=5 clients=2 locks_held=2 waiting=0 grants=3 deadlocks_detected=0 requests_aborted=0 detection=on persistence=off epoch=0 recovering=0[0m
+[32m[A]      client id=1 name=A held=X,Y waiting=- state=connected[0m
+[32m[A]      client id=2 name=B held=- waiting=- state=connected[0m
+[32m[A]      lock name=X owner=1 held_ms=4330 queue=-[0m
+[32m[A]      lock name=Y owner=1 held_ms=1264 queue=-[0m
+[32m[A]      cycle none[0m
+[32m[A]      last_deadlock none[0m
+[32m[A]      prediction mode=prevent order_edges=1 potential_deadlocks=0 refused=1[0m
+[32m[A]      last_prediction age_ms=2493 client=2(B) order=Y->X conflicts=X->Y action=refused[0m
+[32m[A] -> QUIT[0m
+[32m[A] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:54.706 [INFO] Client 1 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:59:54.706 [INFO] Cleanup for client 1(A): holds [X,Y], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:54.706 [INFO]   cleanup: releasing lock X held by disconnected client 1(A)
+    [35m[SERVER][0m 2026-10-23 00:59:54.706 [INFO]   cleanup: releasing lock Y held by disconnected client 1(A)
+    [35m[SERVER][0m 2026-10-23 00:59:54.706 [INFO]   cleanup for client 1(A) complete (2 lock(s) released)
+[34m[B] -> QUIT[0m
+[34m[B] <- OK BYE   (session closed)[0m
+    [35m[SERVER][0m 2026-10-23 00:59:55.324 [INFO] Client 2 disconnected: client sent QUIT
+    [35m[SERVER][0m 2026-10-23 00:59:55.324 [INFO] Cleanup for client 2(B): holds [-], waiting for nothing
+    [35m[SERVER][0m 2026-10-23 00:59:55.324 [INFO]   cleanup for client 2(B) complete (0 lock(s) released)
+    [35m[SERVER][0m 2026-10-23 00:59:55.935 [INFO] Shutting down: closing 0 client session(s)
+    [35m[SERVER][0m 2026-10-23 00:59:55.935 [INFO] Server stopped. Lock table discarded (locks are kept in memory only; use --state-dir to survive crashes).
+
+[1;36m================ demo finished ================[0m

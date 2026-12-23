@@ -1,0 +1,26 @@
+[PASS] graph: acyclic graphs have no cycle
+[PASS] graph: 2-node cycle
+[PASS] graph: 3-node cycle reached from a non-cycle node
+[PASS] graph: self loop + separate components
+[PASS] graph: 2000-node chain, then closed into a cycle
+[PASS] lock manager: grant, queue, FIFO hand-off
+[PASS] lock manager: ownership, re-entrancy, TRYLOCK, CANCEL
+[PASS] lock manager: 2-way deadlock detected and recovered
+[PASS] lock manager: 3-way deadlock detected and recovered
+[PASS] lock manager: detection disabled leaves the cycle
+[PASS] lock manager: disconnect cleanup of holder and waiter
+    random workload: 274 deadlocks detected and resolved
+[PASS] lock manager: 20000 random operations keep invariants
+[PASS] lock manager: 8 threads, mutual exclusion holds
+[PASS] protocol: parser validation
+[PASS] journal: CRC-32 line encoding detects torn and corrupt lines
+[PASS] journal: replay after a crash, torn tail ignored, directory lock
+[PASS] journal: periodic compaction keeps the file small (with fdatasync)
+[PASS] recovery: restore, reserved locks, RESUME, grace-period expiry
+[PASS] recovery: RESUME without --state-dir is rejected
+[PASS] prediction: opposite lock orders warned before any deadlock
+[PASS] prediction: 3-lock order cycle X->Y->Z->X is predicted
+[PASS] prediction: prevent mode refuses the cycle-closing request
+[PASS] prediction: off mode and TRYLOCK learn nothing
+
+unit tests: 23/23 passed, 182 checks, 0 failed checks
